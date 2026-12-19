@@ -19,17 +19,35 @@ python3 examples/receipt_eval.py examples/sample_predictions.jsonl
 python3 -m unittest discover -s examples -p 'test_*.py'
 ```
 
-The two **synthetic** sample rows produce 50% exact match: they demonstrate
-scoring, **not** real-world model performance. For actual measurements, prepare
-consented, non-sensitive receipt images and ground-truth fields; run the VLM on
-each image, review/parse its response into `predicted`, and write one JSONL row
-per image with `id`, `expected`, and `predicted` objects. Each object has
-`vendor`, `date` (ISO 8601), and `total` (decimal string or number); use JSON
-`null` for genuinely absent values. Missing predicted fields count as errors.
-Vendor comparisons ignore casing and repeated whitespace, totals compare as
-decimals, and dates must match exactly. Validate output JSON yourself before
-scoring: malformed model responses should be counted as failures, not silently
-excluded. Don't commit private receipts or their extracted personal data.
+The two **synthetic** sample rows produce 50% exact match. This measures
+agreement between supplied fields. It does not measure OCR, layout, provenance,
+or real-world model quality.
+
+### How receipt scores are calculated
+
+Use one JSON object per nonblank UTF-8 line. Include an `id` for your own
+records if useful. The scorer counts rows independently, even with repeated IDs.
+Both `expected` and `predicted` must be objects. A missing expected field, an
+invalid row or an empty input stops evaluation. A missing prediction scores
+zero for that field, even if the expected value is `null`. Explicit `null`
+matches only `null`.
+
+| Field | Comparison |
+| --- | --- |
+| `vendor` | Case-fold the text and collapse whitespace, including at the ends. |
+| `date` | Trim surrounding whitespace and compare the text. Use ISO dates consistently. No date parsing takes place. |
+| `total` | Compare decimal values, so `"12.50"` matches `12.5`. If conversion fails, compare trimmed text. Currency symbols remain significant. |
+
+Each field accuracy divides its match count by the number of rows. Exact match
+counts rows where all three fields match, divided by the same denominator.
+Extra fields are ignored. For repeated keys in one object, the CLI's JSON
+decoder keeps the last value.
+
+Validate types before scoring. Field values other than `null` are converted
+to text first, so an unexpected number can match a string and an array can
+match its string representation. A high score does not establish schema validity.
+Use synthetic or consented, non-sensitive data and keep private receipts out
+of the repository.
 
 For the full catalog of models, tools, and datasets, see the
 [main list](../README.md).
